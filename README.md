@@ -4,8 +4,8 @@ A small REST API built step by step to learn **Grails** on the JVM with **Postgr
 **JavaScript / Node + Express** background. Everything runs in **Docker**. You don't need Grails, Gradle
 or Postgres installed on your machine.
 
-> Status: **Steps 1–2 done.** The project skeleton is generated and the app plus database run in Docker.
-> Next: domain classes (`Author`, `Book`). See the [Roadmap](#roadmap).
+> Status: **Steps 1–3 done.** The app and database run in Docker, and the `Author` and `Book` domain classes map to tables.
+> Next: services. See the [Roadmap](#roadmap).
 
 ---
 
@@ -81,6 +81,9 @@ curl localhost:8080/actuator/health  # {"status":"UP"}
 - **`dbCreate`** controls whether Hibernate manages the schema:
   - `development: update` lets Hibernate create and alter tables from domain classes (≈ `prisma db push`). Good for iterating.
   - `production: none` means Hibernate never touches the prod schema; **Liquibase migrations** own it.
+- **IDs** ([application.groovy](grails-app/conf/application.groovy)): `grails.gorm.default.mapping = { id generator: 'identity' }`
+  gives every table its own Postgres sequence (`authors_id_seq`, `books_id_seq`) instead of GORM's default single
+  shared `hibernate_sequence`. It lives in a `.groovy` config file because it's a closure, which YAML can't express.
 - The **test** environment ([application-test.yml](src/test/resources/application-test.yml)) uses Testcontainers
   (`jdbc:tc:postgresql:...`), which starts a throwaway Postgres in Docker for each test run.
 
@@ -284,7 +287,7 @@ compose.yaml               Postgres + dev app container
 
 - [x] **1.** Generate the Grails 7 REST API skeleton (Forge, `postgres` + `database-migration`)
 - [x] **2.** Docker Compose: Postgres 16 + a JDK 17 dev container, env-based datasource config
-- [ ] **3.** Domain classes: `Author` / `Book`, constraints, one-to-many relationship
+- [x] **3.** Domain classes: `Author` / `Book`, constraints, one-to-many relationship
 - [ ] **4.** Services: GORM Data Services, `@Transactional`
 - [ ] **5.** Controllers + `UrlMappings`: CRUD endpoints, validation errors (422), 404s
 - [ ] **6.** JSON views (`.gson`) to shape responses
