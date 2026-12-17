@@ -23,9 +23,11 @@ class Book {
     Date dateCreated
     Date lastUpdated
 
-    // Many-to-one back to Author. `belongsTo` also means "Author OWNS Book":
-    // deleting an Author cascades the delete to its books.
-    // This creates the author_id foreign key column on the books table.
+    // Many-to-one back to Author -> creates the author_id foreign key column on the books table.
+    // Declared explicitly so compile-time tools (e.g. Data Service finders like findAllByAuthor) can see it.
+    Author author
+
+    // `belongsTo` adds ownership: "Author OWNS Book" -> deleting an Author cascades the delete to its books.
     static belongsTo = [author: Author]
 
     static constraints = {

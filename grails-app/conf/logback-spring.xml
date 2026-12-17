@@ -24,10 +24,15 @@
     <springProfile name="development">
         <logger name="StackTrace" level="ERROR" />
 
-<!--        <logger name="com.example" level="DEBUG"/>-->
+        <!-- our own code: log.info / log.debug in services, BootStrap, ... -->
+        <logger name="com.example" level="INFO"/>
 
-<!--        <logger name="org.hibernate.SQL" level="DEBUG"/>-->
-<!--        <logger name="org.hibernate.type.descriptor.sql.BasicBinder" level="TRACE"/>-->
+        <!-- every SQL statement Hibernate sends to Postgres -->
+        <logger name="org.hibernate.SQL" level="DEBUG"/>
+        <!-- the values bound to the ? placeholders in those statements -->
+        <logger name="org.hibernate.type.descriptor.sql.BasicBinder" level="TRACE"/>
+        <!-- transaction boundaries: "Creating new transaction", "Participating in existing transaction", commit/rollback -->
+        <logger name="org.grails.orm.hibernate.GrailsHibernateTransactionManager" level="DEBUG"/>
 <!--        <logger name="org.springframework.security" level="TRACE"/>-->
 
 <!--        <root level="WARN"/>-->

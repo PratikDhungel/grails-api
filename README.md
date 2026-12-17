@@ -4,8 +4,8 @@ A small REST API built step by step to learn **Grails** on the JVM with **Postgr
 **JavaScript / Node + Express** background. Everything runs in **Docker**. You don't need Grails, Gradle
 or Postgres installed on your machine.
 
-> Status: **Steps 1–3 done.** The app and database run in Docker, and the `Author` and `Book` domain classes map to tables.
-> Next: services. See the [Roadmap](#roadmap).
+> Status: **Steps 1–4 done.** The app and database run in Docker, domain classes map to tables, and services
+> seed data inside transactions. Next: controllers and endpoints. See the [Roadmap](#roadmap).
 
 ---
 
@@ -288,7 +288,7 @@ compose.yaml               Postgres + dev app container
 - [x] **1.** Generate the Grails 7 REST API skeleton (Forge, `postgres` + `database-migration`)
 - [x] **2.** Docker Compose: Postgres 16 + a JDK 17 dev container, env-based datasource config
 - [x] **3.** Domain classes: `Author` / `Book`, constraints, one-to-many relationship
-- [ ] **4.** Services: GORM Data Services, `@Transactional`
+- [x] **4.** Services: GORM Data Services, `@Transactional`, seed data + rollback demo in `BootStrap`, SQL logging
 - [ ] **5.** Controllers + `UrlMappings`: CRUD endpoints, validation errors (422), 404s
 - [ ] **6.** JSON views (`.gson`) to shape responses
 - [ ] **7.** Liquibase migrations, switch `dbCreate` to `none`
