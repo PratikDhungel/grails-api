@@ -1,0 +1,53 @@
+info:
+  app:
+    name: '@info.app.name@'
+    version: '@info.app.version@'
+    grailsVersion: '@info.app.grailsVersion@'
+grails:
+  codegen:
+    defaultPackage: com.example
+  profile: rest-api
+  mime:
+    types:
+      json:
+      - application/json
+      - text/json
+      hal:
+      - application/hal+json
+      - application/hal+xml
+      xml:
+      - text/xml
+      - application/xml
+      atom: application/atom+xml
+      css: text/css
+      csv: text/csv
+      js: text/javascript
+      rss: application/rss+xml
+      text: text/plain
+      all: '*/*'
+dataSource:
+  driverClassName: org.postgresql.Driver
+  dialect: org.hibernate.dialect.PostgreSQLDialect
+  # ${ENV_VAR:default} -> overridden by docker compose, defaults work for running on the host
+  url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5434}/${DB_NAME:bookstore}?tcpKeepAlive=true
+  username: ${DB_USER:bookstore}
+  password: ${DB_PASSWORD:bookstore}
+  pooled: true
+  jmxExport: true
+environments:
+  development:
+    dataSource:
+      # 'update' lets Hibernate evolve the schema while we iterate; we'll switch to migrations later
+      dbCreate: update
+  test:
+    dataSource:
+      dbCreate: update
+  production:
+    dataSource:
+      # never let Hibernate touch the prod schema - Liquibase migrations own it
+      dbCreate: none
+hibernate:
+  cache:
+    queries: false
+    use_second_level_cache: false
+    use_query_cache: false

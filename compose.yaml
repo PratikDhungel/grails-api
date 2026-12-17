@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bookstore
+      POSTGRES_USER: bookstore
+      POSTGRES_PASSWORD: bookstore
+    ports:
+      - "5434:5432"            # host port 5434 (5432/5433 are taken by another project) -> psql / DBeaver / IntelliJ
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookstore -d bookstore"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Dev container: JDK 17 + the project's Gradle wrapper. No Grails/Gradle install needed on the host.
+  app:
+    image: eclipse-temurin:17-jdk
+    working_dir: /app
+    command: ["./gradlew", "bootRun", "--no-daemon"]
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: bookstore
+      DB_USER: bookstore
+      DB_PASSWORD: bookstore
+      GRADLE_USER_HOME: /gradle-cache
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./:/app                        # live source mount (devtools restarts on change)
+      - gradle-cache:/gradle-cache     # keep downloaded dependencies between runs
+      - build-cache:/app/build         # keep container build output off the host
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  gradle-cache:
+  build-cache:
