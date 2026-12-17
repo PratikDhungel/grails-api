@@ -46,12 +46,14 @@ class CatalogService {
      */
     @Transactional
     Author createAuthorWithBooks(Map authorProps, List<Map> booksProps) {
-        Author author = authorService.save(new Author(authorProps))   // INSERT INTO authors ... runs now
+        // built-in save -> SELECT (unique email check) + INSERT INTO authors ...
+        Author author = authorService.save(new Author(authorProps))
         log.info "Saved author id=${author.id}, now saving ${booksProps.size()} book(s)"
 
         booksProps.each { Map props ->
             Book book = new Book(props)
             book.author = author
+            // built-in save -> SELECT (unique isbn check) + INSERT INTO books ...
             // The data service's own transaction JOINS this one (it doesn't start a new one).
             // If this book is invalid -> ValidationException -> the author INSERT above is rolled back too.
             bookService.save(book)
@@ -65,9 +67,11 @@ class CatalogService {
      */
     @Transactional(readOnly = true)
     Map authorSummary(Long authorId) {
+        // built-in get -> SELECT ... FROM authors WHERE id = ?
         Author author = authorService.get(authorId)
         if (!author) return null
 
+        // dynamic finder -> SELECT ... FROM books WHERE author_id = ?
         List<Book> books = bookService.findAllByAuthor(author)
         [
             author    : author.name,
