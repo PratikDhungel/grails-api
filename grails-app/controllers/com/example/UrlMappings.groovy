@@ -2,6 +2,12 @@ package com.example
 
 class UrlMappings {
     static mappings = {
+        // ---- Our API routes (explicit, ≈ Express: router.get('/api/books', handler)) ----------
+        get "/api/books"(controller: 'book', action: 'index')
+        get "/api/books/$id"(controller: 'book', action: 'show')     // $id ≈ :id in Express
+
+        // ---- Generated defaults: generic routes for ANY controller ----------------------------
+        // e.g. GET /book/1 -> BookController.show(1). We'll replace these with explicit routes later.
         delete "/$controller/$id(.$format)?"(action:"delete")
         get "/$controller(.$format)?"(action:"index")
         get "/$controller/$id(.$format)?"(action:"show")
