@@ -9,6 +9,15 @@ class UrlMappings {
         put "/api/books/$id"(controller: 'book', action: 'update')
         delete "/api/books/$id"(controller: 'book', action: 'delete')
 
+        get "/api/authors"(controller: 'author', action: 'index')
+        get "/api/authors/$id"(controller: 'author', action: 'show')
+        post "/api/authors"(controller: 'author', action: 'save')
+        put "/api/authors/$id"(controller: 'author', action: 'update')
+        delete "/api/authors/$id"(controller: 'author', action: 'delete')
+        // nested resources: $authorId instead of $id, so the action's parameter name says what it is
+        get "/api/authors/$authorId/books"(controller: 'author', action: 'books')
+        get "/api/authors/$authorId/summary"(controller: 'author', action: 'summary')
+
         // ---- Generated defaults: generic routes for ANY controller ----------------------------
         // e.g. GET /book/1 -> BookController.show(1). We'll replace these with explicit routes later.
         delete "/$controller/$id(.$format)?"(action:"delete")

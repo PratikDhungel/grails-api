@@ -4,8 +4,25 @@ A small REST API built step by step to learn **Grails** on the JVM with **Postgr
 **JavaScript / Node + Express** background. Everything runs in **Docker**. You don't need Grails, Gradle
 or Postgres installed on your machine.
 
-> Status: **Steps 1–4 done.** The app and database run in Docker, domain classes map to tables, and services
-> seed data inside transactions. Next: controllers and endpoints. See the [Roadmap](#roadmap).
+> Status: **Steps 1–5 done.** Full CRUD REST API for authors and books on Postgres, running in Docker.
+> Next: JSON views (clean errors, N+1 fix). See the [Roadmap](#roadmap).
+
+## API
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| GET | `/api/books?max=&offset=` | 200 | |
+| GET | `/api/books/:id` | 200 | 404 |
+| POST | `/api/books` | 201 | 422 |
+| PUT | `/api/books/:id` (send `version`) | 200 | 404, 409, 422 |
+| DELETE | `/api/books/:id` | 204 | 404 |
+| GET | `/api/authors?max=&offset=` | 200 | |
+| GET | `/api/authors/:id` | 200 | 404 |
+| POST | `/api/authors` | 201 | 422 |
+| PUT | `/api/authors/:id` (send `version`) | 200 | 404, 409, 422 |
+| DELETE | `/api/authors/:id` (deletes their books too) | 204 | 404 |
+| GET | `/api/authors/:id/books` | 200 | 404 |
+| GET | `/api/authors/:id/summary` | 200 | 404 |
 
 ---
 
@@ -289,9 +306,9 @@ compose.yaml               Postgres + dev app container
 - [x] **2.** Docker Compose: Postgres 16 + a JDK 17 dev container, env-based datasource config
 - [x] **3.** Domain classes: `Author` / `Book`, constraints, one-to-many relationship
 - [x] **4.** Services: GORM Data Services, `@Transactional`, seed data + rollback demo in `BootStrap`, SQL logging
-- [ ] **5.** Controllers + `UrlMappings`: CRUD endpoints, validation errors (422), 404s
+- [x] **5.** Controllers + `UrlMappings`: CRUD endpoints, validation errors (422), 404s
   - [x] Book CRUD: `GET/POST /api/books`, `GET/PUT/DELETE /api/books/:id` (pagination, 201/204/404/409/422)
-  - [ ] Author endpoints
+  - [x] Author CRUD (`DELETE` cascades to books) + nested `GET /api/authors/:id/books` and `/summary`
 - [ ] **6.** JSON views (`.gson`) to shape responses
 - [ ] **7.** Liquibase migrations, switch `dbCreate` to `none`
 - [ ] **8.** Tests: Spock unit tests + integration tests with Testcontainers

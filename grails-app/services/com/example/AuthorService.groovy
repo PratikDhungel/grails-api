@@ -40,9 +40,10 @@ interface AuthorService {
     //    throws ValidationException if invalid
     Author save(Author author)
 
-    // -> Author.get(id)?.delete()   DELETE FROM books WHERE author_id = ? (cascade via belongsTo),
+    // -> Author.get(id)?.delete()   DELETE FROM books WHERE id = ? for each of their books (cascade via belongsTo),
     //                               then DELETE FROM authors WHERE id = ?
-    void delete(Serializable id)
+    //    Returns the deleted author, or null if no such id (same as BookService.delete).
+    Author delete(Serializable id)
 
     // =====================================================================================
     // DYNAMIC FINDERS (our own queries)
