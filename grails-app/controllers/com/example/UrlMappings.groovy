@@ -21,14 +21,10 @@ class UrlMappings {
         get "/api/authors/$authorId/books"(controller: 'author', action: 'books')
         get "/api/authors/$authorId/summary"(controller: 'author', action: 'summary')
 
-        // ---- Generated defaults: generic routes for ANY controller ----------------------------
-        // e.g. GET /book/1 -> BookController.show(1). We'll replace these with explicit routes later.
-        delete "/$controller/$id(.$format)?"(action:"delete")
-        get "/$controller(.$format)?"(action:"index")
-        get "/$controller/$id(.$format)?"(action:"show")
-        post "/$controller(.$format)?"(action:"save")
-        put "/$controller/$id(.$format)?"(action:"update")
-        patch "/$controller/$id(.$format)?"(action:"patch")
+        // The generated generic routes (/$controller/$id -> e.g. DELETE /book/1) were REMOVED:
+        // they reached the same controllers WITHOUT the /api prefix, so AuthInterceptor
+        // (match uri '/api/**') would never run for them - an unauthenticated back door.
+        // Rule: only explicitly listed routes exist.
         "/"(controller: 'application', action:'index')
         "500"(view:'/error')
         "404"(view:'/notFound')

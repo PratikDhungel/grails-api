@@ -48,21 +48,11 @@ class AuthController {
 
     /**
      * GET /api/me
-     * TEMPORARY: verifies the token BY HAND, to show each step.
-     * In the next step (A3) an Interceptor does this for every request, and this action just reads the result.
+     * AuthInterceptor already verified the token and rejected anonymous callers (401),
+     * so here we just read its result (≈ req.user in Express).
      */
     def me() {
-        // 1. read the header      "Authorization: Bearer eyJhbGciOi..."   (≈ req.headers.authorization)
-        String header = request.getHeader('Authorization')
-        // 2. strip the "Bearer " prefix
-        String token = header?.startsWith('Bearer ') ? header.substring(7) : null
-        // 3. verify signature + expiry + issuer -> who is it?
-        AuthenticatedUser current = tokenService.verify(token)
-
-        if (current == null) {
-            respond([error: 401, message: 'Missing or invalid token'], status: UNAUTHORIZED)
-            return
-        }
+        AuthenticatedUser current = request.getAttribute(AuthInterceptor.CURRENT_USER) as AuthenticatedUser
         respond([id: current.id, username: current.username, role: current.role.name()])
     }
 }
