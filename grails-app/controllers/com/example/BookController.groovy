@@ -1,5 +1,8 @@
 package com.example
 
+import static org.springframework.http.HttpStatus.CREATED
+import static org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY
+
 /**
  * A controller = a class in grails-app/controllers whose name ends in "Controller".
  * Each public method is an "action" that can handle an HTTP request.
@@ -46,5 +49,31 @@ class BookController {
         // `respond null` makes Grails return 404 (rendered by views/notFound.gson)
         //   ≈ if (!book) return res.status(404).json({ message: 'Not Found' })
         respond bookService.get(id)
+    }
+
+    /**
+     * POST /api/books
+     * Body: {"title": "...", "isbn": "...", "price": 9.99, "publishedYear": 2001, "author": 1}
+     *
+     * `Book book` as a parameter = DATA BINDING from the JSON body (≈ new Book(req.body)):
+     *   1. Grails creates a new Book
+     *   2. copies matching JSON fields onto it ("author": 1 -> loads Author with id 1)
+     *   3. runs the constraints -> any problems end up in book.errors
+     * Our code runs only after all that.
+     */
+    def save(Book book) {
+        // Invalid input -> 422 + the list of errors (rendered by views/errors/_errors.gson)
+        //   ≈ if (!result.success) return res.status(422).json(result.error)   (Zod style)
+        if (book.hasErrors()) {
+            respond book.errors, status: UNPROCESSABLE_ENTITY
+            return
+        }
+
+        // built-in save -> SELECT (unique isbn check) + INSERT INTO books ...
+        bookService.save(book)
+
+        // 201 Created + the saved book (now it has an id, dateCreated, ...)
+        //   ≈ res.status(201).json(book)
+        respond book, status: CREATED
     }
 }
