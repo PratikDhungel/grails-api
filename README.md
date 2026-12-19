@@ -310,6 +310,9 @@ compose.yaml               Postgres + dev app container
   - [x] Book CRUD: `GET/POST /api/books`, `GET/PUT/DELETE /api/books/:id` (pagination, 201/204/404/409/422)
   - [x] Author CRUD (`DELETE` cascades to books) + nested `GET /api/authors/:id/books` and `/summary`
 - [ ] **6.** JSON views (`.gson`) to shape responses
+  - [x] Clean error format `{"errors":[{field, rejectedValue, message}]}`; status decided by the controller; friendlier messages
+  - [x] `_book.gson` / `_author.gson` templates (embedded author summary, `version` exposed for PUT)
+  - [ ] Fix the N+1 on book lists (join fetch)
 - [ ] **7.** Liquibase migrations, switch `dbCreate` to `none`
 - [ ] **8.** Tests: Spock unit tests + integration tests with Testcontainers
 - [ ] **9.** Production Dockerfile (multi-stage build → runnable JAR)

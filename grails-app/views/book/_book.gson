@@ -1,0 +1,32 @@
+import com.example.Book
+
+/**
+ * TEMPLATE for one Book (the leading underscore = template, like a React component / partial).
+ * Defines exactly which fields go out, instead of the default renderer dumping every property.
+ *
+ * ≈ a serializer function in Express:
+ *   const toBookJson = (book) => ({ id: book.id, title: book.title, ..., author: { id, name } })
+ *
+ * Reused by: book/index.gson (lists), book/show.gson (single), author/books.gson (nested)
+ */
+model {
+    Book book
+}
+
+json {
+    id book.id
+    title book.title
+    isbn book.isbn
+    price book.price
+    publishedYear book.publishedYear
+    // Clients need the version to send it back on PUT (optimistic locking)
+    version book.version
+    // A small embedded summary of the author, instead of just {"id": 1}.
+    // NOTE: reading author.name loads the author -> this is where the N+1 happens on lists (fixed separately).
+    author {
+        id book.author.id
+        name book.author.name
+    }
+    dateCreated book.dateCreated
+    lastUpdated book.lastUpdated
+}

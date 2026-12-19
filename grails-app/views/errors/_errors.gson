@@ -1,42 +1,35 @@
-import org.springframework.validation.*
+import org.springframework.validation.Errors
+import org.springframework.validation.FieldError
+import org.springframework.validation.ObjectError
 
 /**
- * Renders validation errors according to vnd.error: https://github.com/blongden/vnd.error
+ * Renders validation/binding errors. Used whenever a controller does `respond something.errors, status: ...`.
+ *
+ * Output:
+ *   {"errors": [{"field": "isbn", "rejectedValue": "nope", "message": "isbn 'nope' is not a valid ISBN ..."}]}
+ *
+ * ≈ the error middleware / formatter you'd write in Express for Zod errors:
+ *   res.status(422).json({ errors: zodError.issues.map(i => ({ field: i.path.join('.'), message: i.message })) })
+ *
+ * NOTE: no `response.status` here on purpose - the CONTROLLER decides the status (422, 409, ...).
+ * (The generated version forced 422 for everything.)
  */
 model {
     Errors errors
 }
 
-response.status UNPROCESSABLE_ENTITY
-
 json {
-    Errors errorsObject = (Errors)this.errors
-    def allErrors = errorsObject.allErrors
-    int errorCount = allErrors.size()
-    def resourcePath = g.link(resource:request.uri, absolute:false)
-    def resourceLink = g.link(resource:request.uri, absolute:true)
-    if(errorCount == 1) {
-        def error = allErrors.iterator().next()
+    // errors(list) { item -> ... }  renders a JSON array, one object per item (≈ list.map(item => ({...})))
+    // The parameter MUST be typed: .gson views are compiled with static type checking (like @CompileStatic),
+    // so an untyped `error ->` is just Object and messageSource.getMessage(Object, Locale) doesn't exist.
+    errors(errors.allErrors) { ObjectError error ->
+        if (error instanceof FieldError) {
+            field error.field
+            // only echo simple values back (not whole objects, e.g. a bound Author)
+            Object value = error.rejectedValue
+            rejectedValue(value instanceof CharSequence || value instanceof Number || value instanceof Boolean ? value.toString() : null)
+        }
+        // resolves the error code (e.g. "default.null.message") to text from i18n/messages.properties
         message messageSource.getMessage(error, locale)
-        path resourcePath
-        _links {
-            self {
-                href resourceLink
-            }
-        }
-    }
-    else {
-        total errorCount
-        _embedded {
-            errors(allErrors) { ObjectError error ->
-                message messageSource.getMessage(error, locale)
-                path resourcePath
-                _links {
-                    self {
-                        href resourceLink
-                    }
-                }
-            }
-        }
     }
 }

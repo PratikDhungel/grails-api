@@ -1,0 +1,22 @@
+import com.example.Author
+
+/**
+ * TEMPLATE for one Author. Picked automatically by `respond author` / `respond listOfAuthors`
+ * (Grails looks up views/<className>/_<className>.gson for the object being rendered).
+ *
+ * The `books` collection is deliberately NOT rendered here:
+ *   - rendering it on a list of authors = one extra query per author (N+1, collection variant)
+ *   - clients get an author's books from GET /api/authors/:id/books instead
+ */
+model {
+    Author author
+}
+
+json {
+    id author.id
+    name author.name
+    email author.email
+    version author.version      // needed for PUT (optimistic locking)
+    dateCreated author.dateCreated
+    lastUpdated author.lastUpdated
+}
