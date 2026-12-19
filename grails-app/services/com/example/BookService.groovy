@@ -1,5 +1,6 @@
 package com.example
 
+import grails.gorm.services.Join
 import grails.gorm.services.Service
 
 /**
@@ -48,4 +49,16 @@ interface BookService {
 
     // findAllBy + Price + LessThanEquals -> SELECT ... FROM books WHERE price <= ?
     List<Book> findAllByPriceLessThanEquals(BigDecimal maxPrice)
+
+    // =====================================================================================
+    // QUERIES WITH JOIN FETCH (avoid N+1)
+    // @Join('author') = load each book's author IN THE SAME QUERY, instead of a lazy proxy
+    // that runs one extra SELECT per author when something reads author.name (e.g. _book.gson).
+    // ≈ Prisma: prisma.book.findMany({ include: { author: true }, take, skip })
+    // =====================================================================================
+
+    // findAll + Map args -> SELECT b.*, a.* FROM books b INNER JOIN authors a ON a.id = b.author_id
+    //                       ORDER BY .. LIMIT ? OFFSET ?
+    @Join('author')
+    List<Book> findAll(Map args)
 }

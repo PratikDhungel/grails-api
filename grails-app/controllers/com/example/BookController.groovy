@@ -34,8 +34,8 @@ class BookController {
     def index(Integer max, Integer offset) {
         int safeMax = Math.min(max ?: 10, 100)      // default 10, cap at 100 (protect the DB)
 
-        // built-in list -> SELECT ... FROM books ORDER BY id LIMIT ? OFFSET ?
-        List<Book> books = bookService.list(max: safeMax, offset: offset ?: 0, sort: 'id')
+        // join fetch -> SELECT books + authors in ONE query (no N+1 when the view reads author.name)
+        List<Book> books = bookService.findAll(max: safeMax, offset: offset ?: 0, sort: 'id')
 
         // `respond` = content negotiation + rendering (≈ res.json(books))
         respond books
