@@ -7,6 +7,7 @@ class UrlMappings {
         get "/api/books/$id"(controller: 'book', action: 'show')     // $id ≈ :id in Express
         post "/api/books"(controller: 'book', action: 'save')
         put "/api/books/$id"(controller: 'book', action: 'update')
+        delete "/api/books/$id"(controller: 'book', action: 'delete')
 
         // ---- Generated defaults: generic routes for ANY controller ----------------------------
         // e.g. GET /book/1 -> BookController.show(1). We'll replace these with explicit routes later.

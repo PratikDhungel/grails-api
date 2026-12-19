@@ -2,6 +2,7 @@ package com.example
 
 import static org.springframework.http.HttpStatus.CONFLICT
 import static org.springframework.http.HttpStatus.CREATED
+import static org.springframework.http.HttpStatus.NO_CONTENT
 import static org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY
 
 /**
@@ -122,5 +123,24 @@ class BookController {
         // built-in save -> UPDATE books SET ..., version = version + 1 WHERE id = ? AND version = ?
         bookService.save(book)
         respond book                // 200 OK + the updated book
+    }
+
+    /**
+     * DELETE /api/books/:id
+     *
+     * ≈ Express:
+     *   const book = await prisma.book.delete(...).catch(() => null)
+     *   if (!book) return res.status(404).json(...)
+     *   res.status(204).end()
+     */
+    def delete(Long id) {
+        // built-in delete -> SELECT ... WHERE id = ?, then DELETE FROM books WHERE id = ? AND version = ?
+        Book deleted = id ? bookService.delete(id) : null
+        if (deleted == null) {
+            respond null                    // 404
+            return
+        }
+        // 204 No Content: success, and there's nothing to send back (≈ res.status(204).end())
+        render status: NO_CONTENT
     }
 }

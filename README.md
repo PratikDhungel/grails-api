@@ -290,6 +290,8 @@ compose.yaml               Postgres + dev app container
 - [x] **3.** Domain classes: `Author` / `Book`, constraints, one-to-many relationship
 - [x] **4.** Services: GORM Data Services, `@Transactional`, seed data + rollback demo in `BootStrap`, SQL logging
 - [ ] **5.** Controllers + `UrlMappings`: CRUD endpoints, validation errors (422), 404s
+  - [x] Book CRUD: `GET/POST /api/books`, `GET/PUT/DELETE /api/books/:id` (pagination, 201/204/404/409/422)
+  - [ ] Author endpoints
 - [ ] **6.** JSON views (`.gson`) to shape responses
 - [ ] **7.** Liquibase migrations, switch `dbCreate` to `none`
 - [ ] **8.** Tests: Spock unit tests + integration tests with Testcontainers

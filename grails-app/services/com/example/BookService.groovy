@@ -33,7 +33,9 @@ interface BookService {
     Book save(Book book)
 
     // -> Book.get(id)?.delete()   SELECT by id, then DELETE FROM books WHERE id = ?
-    void delete(Serializable id)
+    //    Return type Book (instead of void): GORM returns the deleted book, or null if no such id
+    //    -> the caller can tell "deleted" from "not found" with one call.
+    Book delete(Serializable id)
 
     // =====================================================================================
     // DYNAMIC FINDERS (our own queries)
