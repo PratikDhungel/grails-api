@@ -1,5 +1,9 @@
 package com.example
 
+import com.example.security.PasswordService
+import com.example.security.Role
+import com.example.security.User
+import com.example.security.UserService
 import grails.util.Environment
 import grails.validation.ValidationException
 import groovy.util.logging.Slf4j
@@ -15,16 +19,46 @@ class BootStrap {
     CatalogService catalogService
     AuthorService authorService
     BookService bookService
+    UserService userService
+    PasswordService passwordService
 
     def init = { servletContext ->
         log.info "[lifecycle] BootStrap.init - all beans are ready"
 
-        // Only seed in development, and only when the DB is empty (BootStrap runs on every restart).
-        if (Environment.current != Environment.DEVELOPMENT || authorService.count() > 0) {
-            return
+        if (Environment.current != Environment.DEVELOPMENT) {
+            return     // seed data is for local development only
         }
+        // Each seed checks its own table, so adding a new seed later doesn't depend on the others.
+        seedUsers()
+        seedCatalog()
+    }
 
-        log.info "===== Seeding data ====="
+    /**
+     * Development accounts, one per role. Passwords are hashed with BCrypt before saving.
+     * (Hard-coded dev passwords are fine for local seed data - never for real environments.)
+     */
+    private void seedUsers() {
+        if (userService.count() > 0) return
+
+        log.info "===== Seeding users ====="
+        [
+            [username: 'admin',  password: 'admin123',  role: Role.ADMIN],
+            [username: 'editor', password: 'editor123', role: Role.EDITOR],
+            [username: 'reader', password: 'reader123', role: Role.READER],
+        ].each { Map u ->
+            userService.save(new User(
+                username: u.username,
+                passwordHash: passwordService.hash(u.password as String),   // never store the raw password
+                role: u.role
+            ))
+            log.info "Created user '${u.username}' with role ${u.role}"
+        }
+    }
+
+    private void seedCatalog() {
+        if (authorService.count() > 0) return
+
+        log.info "===== Seeding catalog ====="
         catalogService.createAuthorWithBooks(
             [name: 'Ursula K. Le Guin', email: 'ursula@example.com'],
             [
