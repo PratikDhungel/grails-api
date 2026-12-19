@@ -64,6 +64,8 @@ dependencies {
     implementation "org.springframework.boot:spring-boot-starter-validation"
     // BCrypt password hashing ONLY (no Spring Security filters/login - we hand-roll auth). Version managed by Spring Boot.
     implementation "org.springframework.security:spring-security-crypto"
+    // JWT create/verify (≈ the `jsonwebtoken` npm package). Version managed by the Grails BOM.
+    implementation "com.nimbusds:nimbus-jose-jwt"
     console "org.apache.grails:grails-console"
     runtimeOnly "com.zaxxer:HikariCP"
     runtimeOnly "org.postgresql:postgresql"

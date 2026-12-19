@@ -22,6 +22,9 @@ class PasswordService {
     // One encoder for the whole app: it's thread-safe, and services are singletons.
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(10)
 
+    // A real BCrypt hash of a random value, used when the username doesn't exist (see matches()).
+    private final String dummyHash = encoder.encode(UUID.randomUUID().toString())
+
     /** Plain password -> BCrypt hash (a new random salt every call). ≈ bcrypt.hash(raw, 10) */
     String hash(String rawPassword) {
         encoder.encode(rawPassword)
@@ -33,6 +36,13 @@ class PasswordService {
      * so response timing doesn't leak how many characters matched.)
      */
     boolean matches(String rawPassword, String hash) {
-        rawPassword && hash && encoder.matches(rawPassword, hash)
+        if (hash == null) {
+            // Unknown username: STILL do a full BCrypt check (against a dummy hash) and return false.
+            // Otherwise "unknown user" answers in ~1 ms and "wrong password" in ~80 ms, and an attacker
+            // can tell which usernames exist just by timing the responses (user enumeration).
+            encoder.matches(rawPassword ?: '', dummyHash)
+            return false
+        }
+        rawPassword && encoder.matches(rawPassword, hash)
     }
 }

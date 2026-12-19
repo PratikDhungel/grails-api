@@ -3,6 +3,9 @@ package com.example
 class UrlMappings {
     static mappings = {
         // ---- Our API routes (explicit, ≈ Express: router.get('/api/books', handler)) ----------
+        post "/api/login"(controller: 'auth', action: 'login')
+        get "/api/me"(controller: 'auth', action: 'me')
+
         get "/api/books"(controller: 'book', action: 'index')
         get "/api/books/$id"(controller: 'book', action: 'show')     // $id ≈ :id in Express
         post "/api/books"(controller: 'book', action: 'save')

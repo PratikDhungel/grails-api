@@ -51,3 +51,11 @@ hibernate:
     queries: false
     use_second_level_cache: false
     use_query_cache: false
+
+# Our own settings (any key works; read with grailsApplication.config / GrailsConfigurationAware)
+app:
+  jwt:
+    # Signing secret for HS256 tokens. Must be at least 32 bytes (256 bits).
+    # The default is for local development ONLY - set JWT_SECRET in any real environment.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    expiresInMinutes: 60
