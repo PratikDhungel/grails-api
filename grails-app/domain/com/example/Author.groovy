@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.security.User
+
 /**
  * A domain class = a database table (GORM / Hibernate).
  * Any class inside grails-app/domain is picked up automatically - no registration needed.
@@ -20,6 +22,11 @@ class Author {
     String name
     String email
 
+    // The login account that IS this author (optional: most authors have no account).
+    // Many-to-one -> an authors.user_id column referencing users.id. Used by AuthorPolicy/BookPolicy
+    // to decide "is this the caller's own author profile / own book?".
+    User user
+
     // Special names: GORM fills these in on insert/update ("auto-timestamping").
     Date dateCreated
     Date lastUpdated
@@ -34,6 +41,12 @@ class Author {
     static constraints = {
         name  blank: false, maxSize: 100
         email blank: false, email: true, unique: true
+        // nullable: optional.  unique: one author profile per account.
+        // bindable: false -> data binding (new Author(json), bindData) NEVER sets it, even if the JSON
+        // contains "user": 3. Protection against MASS ASSIGNMENT: otherwise an editor could
+        // POST {"name": "...", "user": 1} and attach the admin's account to an author.
+        // Only server code (BootStrap, an admin endpoint) can set it, with a plain assignment.
+        user nullable: true, unique: true, bindable: false
     }
 
     // How the class maps to the database (table/column names, indexes, fetching...).

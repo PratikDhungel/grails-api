@@ -1,7 +1,11 @@
 package com.example
 
+import com.example.security.CurrentUserAware
+import com.example.security.policy.Policy
+
 import static org.springframework.http.HttpStatus.CONFLICT
 import static org.springframework.http.HttpStatus.CREATED
+import static org.springframework.http.HttpStatus.FORBIDDEN
 import static org.springframework.http.HttpStatus.NO_CONTENT
 import static org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY
 
@@ -15,7 +19,7 @@ import static org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY
  *
  * The URL -> action wiring lives in UrlMappings.groovy (≈ the router).
  */
-class BookController {
+class BookController implements CurrentUserAware {
 
     // This controller only speaks JSON (≈ always res.json(...), never HTML).
     static responseFormats = ['json']
@@ -23,6 +27,10 @@ class BookController {
     // Injected by name, same as in services. Controllers stay thin: HTTP in/out only,
     // the actual work happens in services.
     BookService bookService
+
+    // Declared as the INTERFACE type, filled with the BookPolicy bean (resources.groovy).
+    // This controller only knows "something that can answer canCreate/canUpdate for books".
+    Policy<Book> bookPolicy
 
     /**
      * GET /api/books?max=10&offset=0
@@ -64,6 +72,13 @@ class BookController {
      * Our code runs only after all that.
      */
     def save(Book book) {
+        // Ownership: an AUTHOR may only create books for their own author profile.
+        // (Checked against the BOUND book: "author": 2 in the JSON is what we're judging.)
+        if (!bookPolicy.canCreate(currentUser, book)) {
+            respond([error: 403, message: 'You can only create books for your own author profile'], status: FORBIDDEN)
+            return
+        }
+
         // Invalid input -> 422 + the list of errors (rendered by views/errors/_errors.gson)
         //   ≈ if (!result.success) return res.status(422).json(result.error)   (Zod style)
         if (book.hasErrors()) {
@@ -94,6 +109,12 @@ class BookController {
             return
         }
 
+        // Ownership check #1, on the book AS STORED: is it the caller's book?
+        if (!bookPolicy.canUpdate(currentUser, book)) {
+            respond([error: 403, message: 'You can only edit your own books'], status: FORBIDDEN)
+            return
+        }
+
         Map body = request.JSON as Map     // the parsed JSON body (≈ req.body)
 
         // ---- Optimistic locking ------------------------------------------------------------
@@ -112,6 +133,15 @@ class BookController {
         // Copy the body onto the loaded book (≈ Object.assign(book, req.body)),
         // but never let the client set these fields.
         bindData(book, body, [exclude: ['id', 'version', 'dateCreated', 'lastUpdated']])
+
+        // Ownership check #2, on the book AFTER binding: the body may contain "author": <someone else>.
+        // Without this, an author could move their book onto another author's profile.
+        // (Nothing is saved yet: the changed object is just discarded at the end of the request.)
+        if (!bookPolicy.canUpdate(currentUser, book)) {
+            book.discard()     // tell Hibernate: forget the changes, don't flush them
+            respond([error: 403, message: 'You can only assign books to your own author profile'], status: FORBIDDEN)
+            return
+        }
 
         // hasErrors() = binding errors (e.g. "price": "abc"); validate() = constraints.
         // Check hasErrors() FIRST: validate() clears the binding errors.

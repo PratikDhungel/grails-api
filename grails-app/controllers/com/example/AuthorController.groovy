@@ -1,7 +1,11 @@
 package com.example
 
+import com.example.security.CurrentUserAware
+import com.example.security.policy.Policy
+
 import static org.springframework.http.HttpStatus.CONFLICT
 import static org.springframework.http.HttpStatus.CREATED
+import static org.springframework.http.HttpStatus.FORBIDDEN
 import static org.springframework.http.HttpStatus.NO_CONTENT
 import static org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY
 
@@ -17,7 +21,7 @@ import static org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY
  *   GET    /api/authors/:id/books     books    (nested resource)
  *   GET    /api/authors/:id/summary   summary  (business logic from CatalogService)
  */
-class AuthorController {
+class AuthorController implements CurrentUserAware {
 
     static responseFormats = ['json']
 
@@ -25,6 +29,7 @@ class AuthorController {
     AuthorService authorService
     BookService bookService
     CatalogService catalogService
+    Policy<Author> authorPolicy        // the AuthorPolicy bean - same interface, different rules
 
     /** GET /api/authors?max=10&offset=0 */
     def index(Integer max, Integer offset) {
@@ -44,6 +49,11 @@ class AuthorController {
      * Body: {"name": "...", "email": "..."}
      */
     def save(Author author) {
+        if (!authorPolicy.canCreate(currentUser, author)) {
+            respond([error: 403, message: 'Only editors can create authors'], status: FORBIDDEN)
+            return
+        }
+
         // binding + constraints already ran (blank name, invalid email, duplicate email -> errors)
         if (author.hasErrors()) {
             respond author.errors, status: UNPROCESSABLE_ENTITY
@@ -63,6 +73,12 @@ class AuthorController {
         Author author = id ? authorService.get(id) : null
         if (author == null) {
             respond null                                                    // 404
+            return
+        }
+
+        // Ownership: an AUTHOR may only edit their own profile
+        if (!authorPolicy.canUpdate(currentUser, author)) {
+            respond([error: 403, message: 'You can only edit your own author profile'], status: FORBIDDEN)
             return
         }
 

@@ -63,7 +63,8 @@ class AuthInterceptor {
         switch (method) {
             case 'GET':    return null                        // browsing the catalog is public
             case 'POST':
-            case 'PUT':    return Role.EDITOR                 // create / edit
+            case 'PUT':    return Role.AUTHOR                 // create / edit - AUTHOR+ may TRY; the controller's
+                                                              // policy then checks it's THEIR record (403 if not)
             case 'DELETE': return Role.ADMIN                  // delete
             default:       return Role.ADMIN                  // anything unexpected: be strict
         }

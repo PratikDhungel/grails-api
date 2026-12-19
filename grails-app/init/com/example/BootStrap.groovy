@@ -31,6 +31,7 @@ class BootStrap {
         // Each seed checks its own table, so adding a new seed later doesn't depend on the others.
         seedUsers()
         seedCatalog()
+        linkAuthorAccounts()
     }
 
     /**
@@ -38,14 +39,14 @@ class BootStrap {
      * (Hard-coded dev passwords are fine for local seed data - never for real environments.)
      */
     private void seedUsers() {
-        if (userService.count() > 0) return
-
-        log.info "===== Seeding users ====="
         [
             [username: 'admin',  password: 'admin123',  role: Role.ADMIN],
             [username: 'editor', password: 'editor123', role: Role.EDITOR],
             [username: 'reader', password: 'reader123', role: Role.READER],
+            [username: 'ursula', password: 'ursula123', role: Role.AUTHOR],   // linked to an Author below
         ].each { Map u ->
+            // per-user check (not "table empty?"), so adding a user here later also works on an existing DB
+            if (userService.findByUsername(u.username as String)) return    // `return` in a closure = `continue`
             userService.save(new User(
                 username: u.username,
                 passwordHash: passwordService.hash(u.password as String),   // never store the raw password
@@ -90,6 +91,17 @@ class BootStrap {
 
         log.info "===== Result: ${authorService.count()} authors, ${bookService.count()} books ====="
         log.info "Summary for author 1: ${catalogService.authorSummary(1L)}"
+    }
+
+    /** Link the 'ursula' account to the Ursula K. Le Guin author (only if not linked yet). */
+    private void linkAuthorAccounts() {
+        Author ursula = authorService.findByEmail('ursula@example.com')
+        User account = userService.findByUsername('ursula')
+        if (ursula && account && ursula.user == null) {
+            ursula.user = account          // plain assignment works; only DATA BINDING is blocked (bindable: false)
+            authorService.save(ursula)     // UPDATE authors SET user_id = ? ...
+            log.info "Linked user 'ursula' to author '${ursula.name}'"
+        }
     }
 
     def destroy = {
