@@ -1,5 +1,6 @@
 package com.example
 
+import static org.springframework.http.HttpStatus.CONFLICT
 import static org.springframework.http.HttpStatus.CREATED
 import static org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY
 
@@ -75,5 +76,51 @@ class BookController {
         // 201 Created + the saved book (now it has an id, dateCreated, ...)
         //   ≈ res.status(201).json(book)
         respond book, status: CREATED
+    }
+
+    /**
+     * PUT /api/books/:id
+     * Body: any fields to change, plus the "version" the client last saw, e.g.
+     *   {"price": 11.99, "version": 0}
+     *
+     * Unlike save(), we load the EXISTING row first, then copy the body onto it.
+     */
+    def update(Long id) {
+        // built-in get -> SELECT ... FROM books WHERE id = ?
+        Book book = id ? bookService.get(id) : null
+        if (book == null) {
+            respond null            // 404
+            return
+        }
+
+        Map body = request.JSON as Map     // the parsed JSON body (≈ req.body)
+
+        // ---- Optimistic locking ------------------------------------------------------------
+        // Every UPDATE bumps the row's `version`. If the client edited version 0 but the DB is
+        // already at version 1, someone else saved in between -> refuse instead of silently
+        // overwriting their change ("lost update"). 409 Conflict = "reload and try again".
+        // (Not sent through `respond book.errors`: views/errors/_errors.gson forces status 422.)
+        if (body.version != null && book.version > (body.version as Long)) {
+            respond([error  : 409,
+                     // .toString(): "${...}" makes a GString, which the JSON renderer would output as {}
+                     message: "Book ${id} was changed by someone else (now version ${book.version}). Reload it and try again.".toString()],
+                    status: CONFLICT)
+            return
+        }
+
+        // Copy the body onto the loaded book (≈ Object.assign(book, req.body)),
+        // but never let the client set these fields.
+        bindData(book, body, [exclude: ['id', 'version', 'dateCreated', 'lastUpdated']])
+
+        // hasErrors() = binding errors (e.g. "price": "abc"); validate() = constraints.
+        // Check hasErrors() FIRST: validate() clears the binding errors.
+        if (book.hasErrors() || !book.validate()) {
+            respond book.errors, status: UNPROCESSABLE_ENTITY
+            return
+        }
+
+        // built-in save -> UPDATE books SET ..., version = version + 1 WHERE id = ? AND version = ?
+        bookService.save(book)
+        respond book                // 200 OK + the updated book
     }
 }
