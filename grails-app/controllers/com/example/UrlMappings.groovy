@@ -11,6 +11,7 @@ class UrlMappings {
         post "/api/books"(controller: 'book', action: 'save')
         put "/api/books/$id"(controller: 'book', action: 'update')
         delete "/api/books/$id"(controller: 'book', action: 'delete')
+        get "/api/books/$id/price"(controller: 'book', action: 'price')   // ?promo=STUDENT
 
         get "/api/authors"(controller: 'author', action: 'index')
         get "/api/authors/$id"(controller: 'author', action: 'show')

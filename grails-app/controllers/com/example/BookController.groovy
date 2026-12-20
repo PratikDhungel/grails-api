@@ -1,5 +1,8 @@
 package com.example
 
+import com.example.pricing.DiscountCatalog
+import com.example.pricing.DiscountPolicy
+import com.example.pricing.Money
 import com.example.security.policy.Policy
 import com.example.web.BaseApiController
 
@@ -30,6 +33,8 @@ class BookController extends BaseApiController {
     // Declared as the INTERFACE type, filled with the BookPolicy bean (resources.groovy).
     // This controller only knows "something that can answer canCreate/canUpdate for books".
     Policy<Book> bookPolicy
+
+    DiscountCatalog discountCatalog    // all promotions by code (resources.groovy)
 
     /** Fills in the parent's abstract method (OVERRIDING). */
     @Override
@@ -101,6 +106,34 @@ class BookController extends BaseApiController {
         // built-in save -> UPDATE books SET ..., version = version + 1 WHERE id = ? AND version = ?
         bookService.save(book)
         respond book                                                    // 200
+    }
+
+    /**
+     * GET /api/books/:id/price?promo=STUDENT      (public)
+     * -> {"bookId": 1, "listPrice": 9.99, "promo": "STUDENT", "discount": 2.00, "finalPrice": 7.99, ...}
+     *
+     * POLYMORPHISM: `discount` may be a PercentageDiscount, FixedAmountDiscount or NoDiscount -
+     * this code doesn't know or care which. No if/else per promo code.
+     */
+    def price(Long id, String promo) {
+        Book book = id ? bookService.get(id) : null
+        if (book == null) return notFound()
+
+        DiscountPolicy discount = discountCatalog.forCode(promo)       // no promo -> NoDiscount
+        if (discount == null) {
+            return badRequest("Unknown promo code '${promo}'. Available: ${discountCatalog.codes.sort().join(', ')}".toString())
+        }
+
+        Money listPrice = Money.of(book.price)
+        Money off = discount.discountFor(listPrice)                     // <- the polymorphic call
+        Money finalPrice = listPrice - off                              // operator overloading -> minus()
+
+        respond([bookId     : book.id,
+                 listPrice  : listPrice.amount,
+                 promo      : discount.code,
+                 description: discount.description,
+                 discount   : off.amount,
+                 finalPrice : finalPrice.amount])
     }
 
     /**

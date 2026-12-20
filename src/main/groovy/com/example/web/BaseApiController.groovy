@@ -5,6 +5,7 @@ import grails.artefact.Artefact
 import org.springframework.http.HttpStatus
 import org.springframework.validation.Errors
 
+import static org.springframework.http.HttpStatus.BAD_REQUEST
 import static org.springframework.http.HttpStatus.CONFLICT
 import static org.springframework.http.HttpStatus.FORBIDDEN
 import static org.springframework.http.HttpStatus.NOT_FOUND
@@ -75,6 +76,11 @@ abstract class BaseApiController implements CurrentUserAware {
 
     protected Object notFound(String message) {
         errorResponse(NOT_FOUND, message)
+    }
+
+    /** 400 - the request itself is wrong (e.g. an unknown promo code). */
+    protected Object badRequest(String message) {
+        errorResponse(BAD_REQUEST, message)
     }
 
     protected Object forbidden(String message) {
