@@ -4,25 +4,35 @@ A small REST API built step by step to learn **Grails** on the JVM with **Postgr
 **JavaScript / Node + Express** background. Everything runs in **Docker**. You don't need Grails, Gradle
 or Postgres installed on your machine.
 
-> Status: **Steps 1–5 done.** Full CRUD REST API for authors and books on Postgres, running in Docker.
-> Next: JSON views (clean errors, N+1 fix). See the [Roadmap](#roadmap).
+> Status: **Steps 1–6, Auth (JWT + roles + ownership) and OOP examples done.** Full CRUD REST API for authors
+> and books on Postgres, running in Docker.
+> Before an interview, read [OOP interview reference](#oop-interview-reference) and
+> [Authentication and authorization](#authentication-and-authorization). Next: Liquibase (see the [Roadmap](#roadmap)).
 
 ## API
 
-| Method | Path | Success | Errors |
-|---|---|---|---|
-| GET | `/api/books?max=&offset=` | 200 | |
-| GET | `/api/books/:id` | 200 | 404 |
-| POST | `/api/books` | 201 | 422 |
-| PUT | `/api/books/:id` (send `version`) | 200 | 404, 409, 422 |
-| DELETE | `/api/books/:id` | 204 | 404 |
-| GET | `/api/authors?max=&offset=` | 200 | |
-| GET | `/api/authors/:id` | 200 | 404 |
-| POST | `/api/authors` | 201 | 422 |
-| PUT | `/api/authors/:id` (send `version`) | 200 | 404, 409, 422 |
-| DELETE | `/api/authors/:id` (deletes their books too) | 204 | 404 |
-| GET | `/api/authors/:id/books` | 200 | 404 |
-| GET | `/api/authors/:id/summary` | 200 | 404 |
+Send `Authorization: Bearer <token>` (from `POST /api/login`) for anything that isn't public.
+Missing or invalid token = **401**; logged in but not allowed = **403**.
+
+| Method | Path | Who | Success | Errors |
+|---|---|---|---|---|
+| POST | `/api/login` `{"username","password"}` | public | 200 `{token,...}` | 401 |
+| GET | `/api/me` | any logged-in user | 200 | 401 |
+| GET | `/api/books?max=&offset=` | public | 200 | |
+| GET | `/api/books/:id` | public | 200 | 404 |
+| GET | `/api/books/:id/price?promo=STUDENT` | public | 200 | 400, 404 |
+| POST | `/api/books` | EDITOR+, or AUTHOR for own author | 201 | 401, 403, 422 |
+| PUT | `/api/books/:id` (send `version`) | EDITOR+, or AUTHOR for own book | 200 | 401, 403, 404, 409, 422 |
+| DELETE | `/api/books/:id` | ADMIN | 204 | 401, 403, 404 |
+| GET | `/api/authors?max=&offset=` | public | 200 | |
+| GET | `/api/authors/:id` | public | 200 | 404 |
+| POST | `/api/authors` | EDITOR+ | 201 | 401, 403, 422 |
+| PUT | `/api/authors/:id` (send `version`) | EDITOR+, or AUTHOR for own profile | 200 | 401, 403, 404, 409, 422 |
+| DELETE | `/api/authors/:id` (deletes their books too) | ADMIN | 204 | 401, 403, 404 |
+| GET | `/api/authors/:id/books` | public | 200 | 404 |
+| GET | `/api/authors/:id/summary` | public | 200 | 404 |
+
+Promo codes: `STUDENT` (20%), `BLACKFRIDAY` (50%), `SAVE5` (5.00 off, never below 0).
 
 ---
 
@@ -43,6 +53,22 @@ curl localhost:8080/actuator/health  # {"status":"UP"}
 | Open a psql shell | `docker compose exec db psql -U bookstore -d bookstore` |
 | Connect from a GUI (DBeaver, IntelliJ) | `localhost:5434`, db/user/password `bookstore` |
 | Run tests | `docker compose run --rm app ./gradlew test` |
+
+**Dev accounts** (seeded by `BootStrap`, development only):
+
+| Username / password | Role | Can |
+|---|---|---|
+| `admin` / `admin123` | ADMIN | everything, including DELETE |
+| `editor` / `editor123` | EDITOR | create/update any book or author |
+| `ursula` / `ursula123` | AUTHOR | create/update only Ursula K. Le Guin's books and profile |
+| `reader` / `reader123` | READER | read only (same as anonymous, plus `/api/me`) |
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8080/api/login -H 'Content-Type: application/json' \
+  -d '{"username":"editor","password":"editor123"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
+curl -X PUT localhost:8080/api/books/1 -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"price": 10.99}'
+```
 
 ---
 
@@ -279,6 +305,271 @@ GET /book/1
 
 ---
 
+## Authentication and authorization
+
+**Authentication** = *who are you?* (login, token). **Authorization** = *what may you do?* (roles, ownership).
+
+### The flow
+```
+POST /api/login {"username","password"}
+  → find user → BCrypt check → sign a JWT → {"token":"eyJ...","expiresIn":3600}
+
+Every later request:  Authorization: Bearer eyJ...
+  → AuthInterceptor.before()   verify token → request.currentUser (≈ req.user)
+                               role check      → 401 / 403, or continue
+  → Controller                 load record → Policy: "is it yours?" → 403, or do the work
+```
+
+| Piece | File | Express equivalent |
+|---|---|---|
+| Password hashing | [PasswordService](grails-app/services/com/example/security/PasswordService.groovy) | `bcrypt.hash` / `bcrypt.compare` |
+| JWT create/verify | [TokenService](grails-app/services/com/example/security/TokenService.groovy) | `jsonwebtoken` `sign` / `verify` |
+| Login endpoint | [AuthController](grails-app/controllers/com/example/security/AuthController.groovy) | `router.post('/login')` |
+| Runs before every `/api/**` | [AuthInterceptor](grails-app/controllers/com/example/security/AuthInterceptor.groovy) | `app.use('/api', authMiddleware)` |
+| "Is it yours?" | [policy/](src/main/groovy/com/example/security/policy/) | a `canEdit(user, book)` helper |
+
+### Key facts to say out loud
+- **BCrypt, not SHA/MD5**: it's deliberately slow and salted, so stolen hashes are expensive to crack.
+- **A JWT is signed, not encrypted.** Anyone can base64-decode the payload, so never put secrets in it.
+  The signature only proves *we* issued it and *nobody changed it*.
+- **Never let the token choose the algorithm.** We only accept HS256 (this blocks the `alg: none` attack).
+- **Same 401 for "unknown user" and "wrong password"**, and BCrypt runs either way (same timing),
+  so attackers can't discover which usernames exist.
+- **401 vs 403**: 401 = "I don't know who you are" (log in). 403 = "I know who you are, and no."
+- **Stateless trade-off**: JWTs need no session store and scale easily, but you **can't revoke** one
+  before it expires. Fixes: short expiry + refresh tokens, or a denylist of token ids (`jti`).
+- **Two layers of authorization**: *role* (RBAC) can be checked before loading anything (interceptor);
+  *ownership* needs the record, so it's checked after loading it (policy in the controller).
+- **Mass assignment**: binding copies any JSON field onto the object. `bindable: false` on `Author.user`
+  stops `{"user": 1}` from linking someone else's account.
+- **Allow-list your routes**: the generated `/$controller/$id` routes reached the same controllers
+  *without* `/api`, skipping the interceptor. We removed them.
+
+---
+
+## OOP interview reference
+
+A quick review sheet. Each concept has a **simple definition**, a **tiny example**, and **where it is in this codebase**.
+
+### Class vs object
+- **Class** = the blueprint. **Object** (instance) = a thing built from it.
+- One class, many objects: `PercentageDiscount` is one class; `STUDENT` (20%) and `BLACKFRIDAY` (50%)
+  are two objects of it ([resources.groovy](grails-app/conf/spring/resources.groovy)).
+
+```groovy
+class Dog { String name; void bark() { println "$name: woof" } }   // blueprint
+def rex = new Dog(name: 'Rex')                                    // object
+rex.bark()
+```
+
+---
+
+### The 4 pillars
+
+#### 1. Encapsulation: hide the data, expose safe methods
+> "Bundle the data with the methods that use it, and control access so the object can never be put into an invalid state."
+
+```groovy
+class BankAccount {
+    private BigDecimal balance = 0                   // hidden: nobody can set it directly
+    void deposit(BigDecimal amt) {
+        if (amt <= 0) throw new IllegalArgumentException('must be positive')
+        balance += amt                               // the ONLY way to change it, and it's validated
+    }
+    BigDecimal getBalance() { balance }              // read-only access
+}
+```
+JS: `#balance` private fields, or variables hidden in a closure.
+
+**In this codebase**
+- [Money](src/main/groovy/com/example/pricing/Money.groovy): a private, final amount; a private constructor; `Money.of()` rejects negative values. An invalid Money can't exist.
+- [PasswordService](grails-app/services/com/example/security/PasswordService.groovy): the BCrypt encoder is private. Callers only see `hash()` and `matches()`.
+- [AuthenticatedUser](src/main/groovy/com/example/security/AuthenticatedUser.groovy): `@Immutable`, so it can't change after it's created.
+- `Author.user` has `bindable: false`, so request JSON can't set it.
+
+#### 2. Abstraction: show *what* it does, hide *how*
+> "Expose a simple contract and hide the implementation details behind it. The caller depends on the contract, not the details."
+
+```groovy
+interface PaymentGateway { void charge(Money amount) }    // WHAT
+class StripeGateway implements PaymentGateway { ... }     // HOW (hidden)
+// the checkout code only knows PaymentGateway: switching to PayPal doesn't touch it
+```
+JS/TS: a TypeScript `interface`. In plain JS, any object with the right methods (duck typing).
+
+**In this codebase**
+- `BookController` declares `Policy<Book> bookPolicy`, the interface. It never mentions `BookPolicy`.
+- `DiscountPolicy`: the controller calls `discountFor(price)` without knowing which promo class it has.
+- `BookService` is an interface; GORM writes the implementation.
+
+#### 3. Inheritance: reuse a parent's code (IS-A)
+> "A subclass gets the parent's fields and methods and can add to or change them. Use it only for a true 'is-a' relationship."
+
+```groovy
+class Animal { void eat() { println 'eating' } }
+class Dog extends Animal { void bark() { println 'woof' } }
+new Dog().eat()          // inherited from Animal
+```
+JS: exactly the same `extends`. Java and Groovy allow **one** parent class, but many interfaces.
+
+**In this codebase**
+- `BookPolicy extends OwnershipPolicy`: it writes only `isOwner()` and inherits `canCreate`, `canUpdate` and `isStaff`.
+- `BookController extends BaseApiController`: it inherits `notFound()`, `forbidden()`, `conflict()` and the rest, which removed about 40 duplicated lines.
+
+**Say this too:** "Prefer **composition over inheritance**." Deep hierarchies are fragile, because a change in the parent breaks the children. A controller **has** a policy (injected) rather than **being** one.
+
+#### 4. Polymorphism: same call, different behavior
+> "One interface, many implementations. The method that actually runs is decided at runtime by the real object, not the variable's type."
+
+```groovy
+interface Shape { double area() }
+class Circle implements Shape { double r;    double area() { Math.PI * r * r } }
+class Square implements Shape { double side; double area() { side * side } }
+
+List<Shape> shapes = [new Circle(r: 1), new Square(side: 2)]
+shapes.each { println it.area() }    // same call, different code. No if/else on the type.
+```
+
+**In this codebase**
+- `discountCatalog.forCode(promo).discountFor(price)` runs `PercentageDiscount`, `FixedAmountDiscount` or `NoDiscount` code, depending on the promo. The controller has no if/else per promo ([BookController.price](grails-app/controllers/com/example/BookController.groovy)).
+- `policy.canCreate(...)` means "staff OR owner" for books, but "staff only" for authors, because `AuthorPolicy` overrides it.
+- `BaseApiController.conflict()` calls `resourceName()`, which gives "Book" or "Author" depending on the subclass.
+
+---
+
+### Overriding vs overloading
+
+| | **Overriding** | **Overloading** |
+|---|---|---|
+| What | a subclass **replaces** a parent method (same name, same parameters) | **same name, different parameters** |
+| Decided | at **runtime**, by the object | by the **arguments** you pass |
+| Also called | runtime polymorphism | compile-time polymorphism |
+| Here | `AuthorPolicy.canCreate` replaces `OwnershipPolicy.canCreate` | `notFound()` and `notFound(String message)` in [BaseApiController](src/main/groovy/com/example/web/BaseApiController.groovy) |
+| JS | yes (normal method shadowing) | **no**; you check `if (arg === undefined)` instead |
+
+```groovy
+class Printer {
+    void print(String s) { println "text: $s" }     // overloads: same name,
+    void print(int n)    { println "number: $n" }   // different parameters
+}
+class FancyPrinter extends Printer {
+    @Override
+    void print(String s) { println "*** $s ***" }   // override: replaces the parent's version
+}
+```
+
+---
+
+### Interface vs abstract class
+
+| | **Interface** | **Abstract class** |
+|---|---|---|
+| Contains code? | no (only `default` methods since Java 8) | yes, real methods and fields |
+| `new` it? | no | no |
+| How many per class? | **many** (`implements A, B`) | **one** (`extends X`) |
+| Means | "**can do**" (a capability) | "**is a kind of**" (a shared base) |
+| Here | [Policy](src/main/groovy/com/example/security/policy/Policy.groovy), [DiscountPolicy](src/main/groovy/com/example/pricing/DiscountPolicy.groovy) | [OwnershipPolicy](src/main/groovy/com/example/security/policy/OwnershipPolicy.groovy), [BaseApiController](src/main/groovy/com/example/web/BaseApiController.groovy) |
+
+**Rule of thumb:** use an interface for the contract, and an abstract class when the implementations share real code.
+
+---
+
+### Keywords cheat sheet
+
+| Keyword | Meaning | Example here |
+|---|---|---|
+| `abstract class` | half-finished class; can't be created with `new`; meant to be extended | `OwnershipPolicy` |
+| `abstract` method | no body; every subclass **must** write it, or it won't compile | `isOwner()`, `resourceName()` |
+| `interface` | contract only: method signatures | `Policy<T>`, `DiscountPolicy` |
+| `extends` / `implements` | inherit from a class / promise to fulfil an interface | `BookPolicy extends OwnershipPolicy` |
+| `@Override` | "I'm replacing a parent method". The compiler errors on typos (≈ TS `override`) | every policy method |
+| `public` | anyone can use it (Groovy's default) | controller actions |
+| `protected` | this class **and subclasses** only | `isStaff()`, `forbidden()` |
+| `private` | this class only | `errorResponse()`, `Money.amount` |
+| `static` | belongs to the **class**, one shared copy, no object needed | `AuthInterceptor.CURRENT_USER`, `Money.of()` |
+| `final` | can't be changed: a variable can't be reassigned (≈ `const`), a class can't be extended, a method can't be overridden | `final class Money` |
+| `<T>` generics | a type parameter, the same as TypeScript | `Policy<Book>` |
+| `trait` (Groovy) | a reusable chunk of methods, mixed into many classes (≈ JS mixin) | [CurrentUserAware](src/main/groovy/com/example/security/CurrentUserAware.groovy) |
+| `super` | call the parent's version of an overridden method | e.g. `super.canUpdate(user, book)` inside an override (not used here yet) |
+
+Groovy quirk: `private` and `protected` are **not enforced at runtime** (other code *can* still call them dynamically). Java enforces them.
+
+---
+
+### Program to an interface, not an implementation
+```groovy
+Policy<Book> bookPolicy      // ✅ depend on the contract
+BookPolicy   bookPolicy      // works, but ties the controller to one class
+```
+Why: you can swap the implementation in one place (`resources.groovy`), fake it in tests
+(`[canUpdate: { u, b -> true }] as Policy<Book>`), and the controller can only call what the contract offers.
+
+---
+
+### Singleton
+> "A class that allows only one instance, with a global access point: a private constructor, a static instance and a static `getInstance()`."
+
+```groovy
+class AppConfig {
+    private static final AppConfig INSTANCE = new AppConfig()   // created once, when the class loads
+    private AppConfig() {}                                      // nobody else can `new` it
+    static AppConfig getInstance() { INSTANCE }
+}
+// Groovy shortcut: @Singleton class AppConfig { }  → AppConfig.instance
+```
+- **Downsides:** it's global state, its dependencies are hidden, and it's hard to replace in tests (often called an anti-pattern).
+- **Spring "singleton scope" is different:** the **container** creates one instance per bean and **injects** it. The class itself is normal. Services, controllers and policies here are singleton beans.
+- **Either way: keep it stateless.** One instance serves every request thread at the same time.
+- Here: `@Singleton` [NoDiscount](src/main/groovy/com/example/pricing/NoDiscount.groovy) (fine, because it has no state).
+
+---
+
+### Value object and immutability
+- **Value object:** equal when the *values* match, not the reference. `Money.of(5) == Money.of(5)`.
+- **Immutable:** can't change after it's created; operations return a **new** object (like JS strings).
+- Why: it's safe to share between threads and there's no surprising change at a distance.
+- Here: [Money](src/main/groovy/com/example/pricing/Money.groovy), [AuthenticatedUser](src/main/groovy/com/example/security/AuthenticatedUser.groovy).
+- **Never use `double` for money:** `0.1 + 0.2 = 0.30000000000000004`. Use `BigDecimal`, or integer cents.
+
+---
+
+### Design patterns used here
+
+| Pattern | One line | Where |
+|---|---|---|
+| **Strategy** | swap algorithms by swapping objects | `DiscountPolicy`, `Policy<T>` |
+| **Template method** | the parent fixes the steps; the child fills one in | `OwnershipPolicy.canUpdate` → `isOwner` |
+| **Null object** | "nothing" is a real object that does nothing, so there are no null checks | `NoDiscount` |
+| **Singleton** | one instance | `@Singleton NoDiscount`, Spring beans |
+| **Factory method** | a named static method instead of `new` | `Money.of()` |
+| **Dependency injection** | receive dependencies instead of creating them | every service and controller field |
+| **Middleware / chain** | checks that run before every handler | `AuthInterceptor` |
+
+---
+
+### SOLID in one line each
+| | Principle | Here |
+|---|---|---|
+| **S** | Single responsibility: one reason to change | `PasswordService` only hashes; `TokenService` only does JWTs |
+| **O** | Open/closed: add features by **adding** code, not editing it | a new promo = a new bean; `DiscountCatalog` never changes |
+| **L** | Liskov substitution: a subclass must work wherever the parent is expected | any `Policy<Book>` works in `BookController` |
+| **I** | Interface segregation: small, focused interfaces | `Policy` has just `canCreate` and `canUpdate` |
+| **D** | Dependency inversion: depend on abstractions | controllers depend on `Policy<T>`, not `BookPolicy` |
+
+---
+
+### Quick-fire answers
+- **What is OOP?** Organizing code as objects that bundle data with behavior. The four pillars are encapsulation, abstraction, inheritance and polymorphism.
+- **Abstraction vs encapsulation?** Abstraction is *what* you expose (a simple contract). Encapsulation is *how* you protect the internals (access control). Abstraction is about design; encapsulation is about hiding.
+- **Can you create an abstract class with `new`?** No. Only its concrete subclasses.
+- **Can a class extend two classes?** Not in Java or Groovy (single inheritance). It can implement many interfaces, or use many Groovy traits.
+- **Why `@Override`?** The compiler checks that you're really replacing a parent method, which catches typos.
+- **Static vs instance method?** Static belongs to the class and can't use instance fields. An instance method runs on one object.
+- **What makes a class immutable?** Private final fields, no setters, a final class, and operations that return new objects.
+- **Composition vs inheritance?** Has-a vs is-a. Prefer composition: it's more flexible and less coupled.
+
+---
+
 ## Project structure
 
 ```
@@ -291,6 +582,11 @@ grails-app/
   views/*.gson             JSON response templates
   migrations/              Liquibase changelogs
   init/                    Application.groovy (main), BootStrap.groovy (startup/seed)
+  controllers/.../security/AuthInterceptor.groovy   JWT check + role rules for /api/** (≈ Express middleware)
+src/main/groovy/           plain classes, NOT Grails artefacts (no conventions; register in resources.groovy to inject)
+  com/example/security/    Role, AuthenticatedUser, CurrentUserAware trait, policy/ (ownership rules)
+  com/example/pricing/     Money, DiscountPolicy + implementations, DiscountCatalog
+  com/example/web/         BaseApiController (shared controller helpers)
 src/test/                  Spock unit tests
 src/integration-test/      Spock integration tests (real DB via Testcontainers)
 build.gradle               dependencies + build (≈ package.json)
@@ -313,6 +609,16 @@ compose.yaml               Postgres + dev app container
   - [x] Clean error format `{"errors":[{field, rejectedValue, message}]}`; status decided by the controller; friendlier messages
   - [x] `_book.gson` / `_author.gson` templates (embedded author summary, `version` exposed for PUT)
   - [x] Fix the N+1 on book lists: `@Join('author')` in `BookService.findAll` (26 queries -> 1 for 50 books)
+- [x] **Auth**: authentication and authorization
+  - [x] A1. `User` + `Role` + BCrypt `PasswordService`, seeded dev accounts
+  - [x] A2. `POST /api/login` → HS256 JWT (`TokenService`, nimbus-jose-jwt); no user-enumeration (same 401 + timing)
+  - [x] A3. `AuthInterceptor`: token check + role rules, 401 vs 403; removed the generic routes (they bypassed `/api/**`)
+  - [x] A4. Ownership: `AUTHOR` role, `Author.user` (`bindable: false`), `Policy` / `OwnershipPolicy` / `BookPolicy` / `AuthorPolicy`
+- [x] **OOP** examples
+  - [x] B1. `BaseApiController` (abstract class, abstract method, overloading, protected/private helpers)
+  - [x] B2. Promo pricing: `Money` value object, `DiscountPolicy` strategies, `NoDiscount` null object (`@Singleton`)
+  - [x] B3. [OOP interview reference](#oop-interview-reference)
+- [ ] Command objects for POST bodies (whitelist fields → no mass assignment; 400 on malformed JSON)
 - [ ] **7.** Liquibase migrations, switch `dbCreate` to `none`
 - [ ] **8.** Tests: Spock unit tests + integration tests with Testcontainers
 - [ ] **9.** Production Dockerfile (multi-stage build → runnable JAR)
